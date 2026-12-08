@@ -23,6 +23,38 @@ Capybara.register_driver :headless_chrome do |app|
   Capybara::Selenium::Driver.new(app, browser: :chrome, options: browser_options)
 end
 
+# Chrome 158 rejects the origin: '*' that Capybara::Selenium::Driver::ChromeDriver#reset!
+# passes to Storage.clearDataForOrigin, so every JS spec failed in teardown.
+# https://github.com/teamcapybara/capybara/issues/2865
+# We assume the next capybara release after 3.40.0 fixes this, so only patch <= 3.40.0.
+# Once a fixed release is out, check and remove this patch.
+require 'capybara/selenium/driver'
+if Gem::Version.new(Capybara::VERSION) <= Gem::Version.new('3.40.0')
+  Capybara::Selenium::Driver::ChromeDriver.prepend(Module.new do
+    # remember the app origin before super navigates to about:blank
+    def reset!
+      @origin_before_reset = begin
+        uri = URI.parse(current_url.to_s) if @browser
+        "#{uri.scheme}://#{uri.host}:#{uri.port}" if uri&.scheme&.start_with?("http")
+      rescue StandardError
+        nil
+      end
+
+      super
+    end
+
+    # Replace the wildcard clear: cookies globally, storage only for the origin the test used.
+    def execute_cdp(cmd, params = {})
+      return super unless cmd == 'Storage.clearDataForOrigin' && params[:origin] == '*'
+
+      delete_all_cookies
+      if @origin_before_reset && storage_types_to_clear.include?('local_storage')
+        super(cmd, params.merge(origin: @origin_before_reset, storageTypes: 'local_storage'))
+      end
+    end
+  end)
+end
+
 Capybara::Screenshot.register_driver(:headless_chrome) do |driver, path|
   driver.browser.save_screenshot(path)
 end

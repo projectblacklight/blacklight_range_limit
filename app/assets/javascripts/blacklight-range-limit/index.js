@@ -27,7 +27,8 @@ export default class BlacklightRangeLimit {
       // a basic vanilla JS onLoad handler as default, but pass in Blacklight.onLoad please
       onLoadHandler = (fn => document.readyState !== 'loading' ? fn() : document.addEventListener('DOMContentLoaded', fn)),
       callback = (range_limit_obj => {}),
-      containerQuerySelector = ".limit_content.range_limit"
+      containerQuerySelector = ".limit_content.range_limit",
+      tickFormatter
     } = args;
 
     // For turbolinks on_loads, we need to execute this on every page change, and
@@ -35,7 +36,7 @@ export default class BlacklightRangeLimit {
     // a new querySelector on every onLoad, because of turbo changes!
     onLoadHandler( () => {
       document.querySelectorAll(containerQuerySelector).forEach( container => {
-        const range_limit = new BlacklightRangeLimit(container);
+        const range_limit = new BlacklightRangeLimit(container, { tickFormatter });
         callback(range_limit);
       });
     });
@@ -55,10 +56,16 @@ export default class BlacklightRangeLimit {
   container;  // div.range-limit wrapping entire facet display box
   chartCanvasElement; // <canvas> DOM element
 
+  tickFormatter; // function(value, rangeLimit) returning the label for a chart x-axis tick
+
   // container should be a `div.range-limit` that will have within it a `.distribution`
   // with textual distributions that will be turned into a histogram chart.
-  constructor(container) {
+  //
+  // tickFormatter may be passed to customize the chart's x-axis labels, it receives
+  // the tick value and this BlacklightRangeLimit. By default values are displayed as-is.
+  constructor(container, { tickFormatter = (value => value) } = {}) {
     this.container = container;
+    this.tickFormatter = tickFormatter;
 
     if (!this.container) {
       throw new Error("BlacklightRangeLimit missing argument")
@@ -283,11 +290,8 @@ export default class BlacklightRangeLimit {
               autoSkip: true, // supposed to skip when can't fit, but does not always work
               maxRotation: 0,
               maxTicksLimit: 5, // try a number that should fit
-              callback: (val, index) => {
-                // Don't format for locale, these are years, just display as years.
-                return val;
-                //
-              }
+              // Don't format for locale by default, these are years, just display as years.
+              callback: (val) => this.tickFormatter(val, this)
             }
           },
           y: {

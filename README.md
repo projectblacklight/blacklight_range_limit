@@ -42,6 +42,13 @@ In the end, all you need is `blacklight-range-limit` either importmap-pinned (wi
     import BlacklightRangeLimit from "blacklight-range-limit";
     BlacklightRangeLimit.init({ onLoadHandler: Blacklight.onLoad });
 
+To customize the labels on the chart's x-axis, pass a `tickFormatter` function. It receives the tick value and the `BlacklightRangeLimit` instance (whose `container` is the facet's `div.range_limit`), and returns the label to display:
+
+    BlacklightRangeLimit.init({
+      onLoadHandler: Blacklight.onLoad,
+      tickFormatter: (value, rangeLimit) => value < 0 ? `${-value} BCE` : `${value} CE`
+    });
+
 A package.json might include:
 
 ```
